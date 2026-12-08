@@ -301,7 +301,7 @@
       </label>
       <label>
         <input id="unzipCheck" type="checkbox" />
-        Unzip .zip/.cbz before upload
+        Unzip (save individual files instead of .zip)
       </label>
       <label>
         <input id="overwriteCheck" type="checkbox" />
@@ -330,7 +330,7 @@
 
   <div class="card">
     <div class="card-title">
-      <span>2. Sync Jobs (Live Progress)</span>
+      <span>2. Sync Jobs (Live Progress — runs in Colab even if tab is closed)</span>
       <span id="pollInfo" class="dim">Auto-polling: off</span>
     </div>
     <div id="jobsList">
@@ -347,6 +347,7 @@
   const DEFAULT_API_KEY = "igiteam";
   const DEFAULT_DRIVE_PATH = "igiteam/github-backups";
   const STORAGE_KEY = "gitdrive_state_v1";
+  const AUTO_QUEUED_KEY = "gitdrive_auto_queued_sig_v1";
   const DEFAULT_COLLAB_URL = "https://colab.research.google.com/drive/1-t0UYWui34FdAc1A1Qo475g10TnL2abl";
 
   const drivePathEl = document.getElementById("drivePath");
@@ -374,6 +375,9 @@
 
   let apiBase = DEFAULT_API_BASE;
   let pollTimer = null;
+  let hasParamUrls = false;
+  let noAuto = false;
+  let forceAuto = false;
 
   function setStatus(msg) {
     statusEl.textContent = msg || "";
@@ -443,6 +447,9 @@
       apiBase = params.get("api").trim().replace(/\/+$/, "");
     }
 
+    noAuto = params.get("noauto") === "1" || params.get("auto") === "0";
+    forceAuto = params.get("force") === "1";
+
     const urlKey = params.get("api_key") || params.get("key");
     apiKeyEl.value = urlKey || saved.apiKey || localStorage.getItem("gitdrive_key") || DEFAULT_API_KEY;
     ghTokenEl.value = params.get("gh_token") || saved.ghToken || "";
@@ -450,7 +457,8 @@
     drivePathEl.value = params.get("path") || saved.drivePath || DEFAULT_DRIVE_PATH;
 
     const paramUrls = params.getAll("url").filter(Boolean);
-    if (paramUrls.length) {
+    hasParamUrls = paramUrls.length > 0;
+    if (hasParamUrls) {
       urlsInputEl.value = paramUrls.join("\n");
     } else {
       urlsInputEl.value = saved.urls || "";
@@ -460,6 +468,8 @@
     containsInputEl.value = params.get("contains") || saved.contains || "";
 
     if (typeof saved.unzip === "boolean") unzipCheckEl.checked = saved.unzip;
+    else unzipCheckEl.checked = false;
+
     if (typeof saved.overwrite === "boolean") overwriteCheckEl.checked = saved.overwrite;
     if (typeof saved.isPublic === "boolean") publicCheckEl.checked = saved.isPublic;
 
@@ -506,13 +516,15 @@
     return data;
   }
 
-  async function checkHealth() {
-    healthBadgeEl.textContent = "API: checking…";
+  async function checkHealth(silent) {
+    if (!silent) healthBadgeEl.textContent = "API: checking…";
     try {
       const data = await apiFetch("/health");
       healthBadgeEl.textContent = "API: healthy (port " + data.port + ", git=" + (data.git_installed ? "yes" : "no") + ")";
+      return true;
     } catch (err) {
       healthBadgeEl.textContent = "API: offline (" + (err.message || err) + ")";
+      return false;
     }
   }
 
@@ -563,15 +575,19 @@
     }
   }
 
-  async function startJob() {
+  async function startJob(isAuto) {
     const urls = parseUrlLines();
     if (!urls.length) {
       setStatus("Paste at least one GitHub repo or folder URL first.");
-      return;
+      return null;
     }
 
     queueBtn.disabled = true;
-    setStatus("Submitting " + urls.length + " GitHub target(s) to Colab backend…");
+    setStatus(
+      (isAuto ? "Auto-submitting " : "Submitting ") +
+      urls.length +
+      " GitHub target(s) to Colab backend…"
+    );
 
     try {
       const payload = {
@@ -583,7 +599,7 @@
         overwrite_existing: overwriteCheckEl.checked,
         set_public_share: publicCheckEl.checked,
         gh_token: ghTokenEl.value.trim(),
-        delay_seconds: 0.1
+        delay_seconds: 0.5
       };
 
       const job = await apiFetch("/api/jobs", {
@@ -592,11 +608,15 @@
         body: JSON.stringify(payload)
       });
 
-      setStatus("Queued sync job #" + job.job_id + " (" + urls.length + " target(s)).");
+      setStatus(
+        "Queued job #" + job.job_id + " (" + urls.length + " target(s)) — safe to close this tab, Colab runs in background."
+      );
       await loadJobs();
       ensurePolling();
+      return job;
     } catch (err) {
       setStatus("Failed to queue sync job: " + (err.message || err));
+      return null;
     } finally {
       queueBtn.disabled = false;
     }
@@ -624,11 +644,13 @@
       let linksHtml = "";
       if (job.completed_folders && job.completed_folders.length) {
         const items = job.completed_folders.map(function (cf) {
+          const displayName = String(cf.folder || "");
+          const suffix = displayName.endsWith(".zip") ? "" : "/";
           if (cf.drive_link) {
             return '• <a href="' + escapeHtml(cf.drive_link) + '" target="_blank" rel="noopener noreferrer">' +
-                   escapeHtml(cf.folder) + '/</a> (' + cf.saved_files + ' files)';
+                   escapeHtml(displayName) + suffix + '</a> (' + cf.saved_files + ' item' + (cf.saved_files === 1 ? '' : 's') + ')';
           }
-          return '• ' + escapeHtml(cf.folder) + ' <span class="dim">(' + escapeHtml(cf.note || "0 files") + ')</span>';
+          return '• ' + escapeHtml(displayName) + ' <span class="dim">(' + escapeHtml(cf.note || "0 files") + ')</span>';
         });
         linksHtml = '<div class="job-links">' + items.join("<br>") + "</div>";
       }
@@ -645,7 +667,7 @@
           '</div>' +
           '<div class="job-meta">' +
             escapeHtml(batchInfo) + fileInfo + '<br>' +
-            'Status: <strong>' + escapeHtml(job.step || "") + '</strong> • Saved: ' + (job.saved_files || 0) + ' file(s)' +
+            'Status: <strong>' + escapeHtml(job.step || "") + '</strong> • Saved: ' + (job.saved_files || 0) + ' item(s)' +
           '</div>' +
           errHtml +
           linksHtml +
@@ -679,6 +701,41 @@
     pollTimer = setInterval(loadJobs, 3000);
   }
 
+  async function maybeAutoSubmitFromUrl() {
+    if (!hasParamUrls || noAuto) return;
+    const urls = parseUrlLines();
+    if (!urls.length) return;
+
+    const sig = JSON.stringify({
+      urls: urls,
+      path: drivePathEl.value.trim(),
+      ext: extInputEl.value.trim(),
+      contains: containsInputEl.value.trim(),
+      unzip: unzipCheckEl.checked,
+      overwrite: overwriteCheckEl.checked
+    });
+
+    const lastSig = localStorage.getItem(AUTO_QUEUED_KEY) || "";
+    if (lastSig === sig && !forceAuto) {
+      setStatus(urls.length + " target(s) already auto-queued for this batch (add &force=1 to re-queue).");
+      return;
+    }
+
+    for (let attempt = 1; attempt <= 6; attempt++) {
+      const healthy = await checkHealth(false);
+      if (healthy) {
+        const created = await startJob(true);
+        if (created) {
+          try { localStorage.setItem(AUTO_QUEUED_KEY, sig); } catch (e) {}
+        }
+        return;
+      }
+      setStatus("Waiting for GitDrive API to come online (attempt " + attempt + "/6)…");
+      await new Promise(function (r) { setTimeout(r, 2500); });
+    }
+    setStatus("API offline — start the Colab notebook and click Refresh Jobs or Sync to Google Drive.");
+  }
+
   urlsInputEl.addEventListener("keydown", function (e) {
     if (e.key === "Enter") {
       setTimeout(function () {
@@ -701,22 +758,22 @@
     el.addEventListener("change", saveState);
   });
 
-  healthBtn.addEventListener("click", checkHealth);
+  healthBtn.addEventListener("click", function () { checkHealth(false); });
   refreshJobsBtn.addEventListener("click", loadJobs);
   openColabBtn.addEventListener("click", function () {
     window.open(DEFAULT_COLLAB_URL, "_blank", "noopener,noreferrer");
   });
   previewBtn.addEventListener("click", previewUrls);
-  queueBtn.addEventListener("click", startJob);
+  queueBtn.addEventListener("click", function () { startJob(false); });
   closePreviewBtn.addEventListener("click", function () {
     previewCardEl.style.display = "none";
   });
 
   loadInitialState();
-  checkHealth();
   loadJobs().then(function (hasActive) {
     if (hasActive) ensurePolling();
   });
+  maybeAutoSubmitFromUrl();
 })();
 </script>
 </body>
