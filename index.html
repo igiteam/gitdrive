@@ -1,0 +1,723 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GitDrive — GitHub to Google Drive</title>
+
+<!-- Icons & Social Meta -->
+<link rel="icon" href="https://raw.githubusercontent.com/igiteam/gitdrive/refs/heads/main/gitdrive.png" type="image/png">
+<link rel="apple-touch-icon" href="https://raw.githubusercontent.com/igiteam/gitdrive/refs/heads/main/gitdrive.png" sizes="180x180">
+<link rel="icon" type="image/png" href="https://raw.githubusercontent.com/igiteam/gitdrive/refs/heads/main/gitdrive.png" sizes="192x192">
+<link rel="icon" type="image/png" href="https://raw.githubusercontent.com/igiteam/gitdrive/refs/heads/main/gitdrive.png" sizes="512x512">
+
+<!-- General & Color Scheme -->
+<meta name="description" content="Queue GitHub repository and folder backups straight to Google Drive via Colab API.">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#f5f5f5" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#161b22" media="(prefers-color-scheme: dark)">
+<meta itemprop="name" content="GitDrive — GitHub to Google Drive">
+<meta itemprop="image" content="https://raw.githubusercontent.com/igiteam/gitdrive/refs/heads/main/gitdrive.png">
+
+<!-- Open Graph -->
+<meta property="og:type" content="website">
+<meta property="og:title" content="GitDrive — GitHub to Google Drive">
+<meta property="og:description" content="Queue GitHub repository and folder backups straight to Google Drive via Colab API.">
+<meta property="og:image" content="https://raw.githubusercontent.com/igiteam/gitdrive/refs/heads/main/gitdrive.png">
+
+<!-- Twitter -->
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="GitDrive — GitHub to Google Drive">
+<meta name="twitter:description" content="Queue GitHub repository and folder backups straight to Google Drive via Colab API.">
+<meta name="twitter:image" content="https://raw.githubusercontent.com/igiteam/gitdrive/refs/heads/main/gitdrive.png">
+
+<!-- Apple / Mobile Web App -->
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="GitDrive">
+
+<style>
+  :root { color-scheme: light dark; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 13px;
+    line-height: 1.5;
+    background: #fff;
+    color: #111;
+  }
+
+  /* ---- sticky top bar ---- */
+  #bar {
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    background: #f5f5f5;
+    border-bottom: 1px solid #ddd;
+    padding: 6px 8px;
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    font-size: 12px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    white-space: nowrap;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: thin;
+  }
+  #bar > * { flex: 0 0 auto; }
+  #bar input {
+    font: inherit;
+    padding: 3px 6px;
+    border: 1px solid #bbb;
+    border-radius: 3px;
+    background: #fff;
+    color: #111;
+  }
+  #bar input#drivePath { flex: 1 1 260px; min-width: 180px; }
+  #bar input#apiKey, #bar input#ghTokenInput { flex: 0 0 135px; min-width: 120px; }
+  #bar button {
+    font: inherit;
+    padding: 3px 10px;
+    border: 1px solid #bbb;
+    background: #fff;
+    color: #111;
+    cursor: pointer;
+    border-radius: 3px;
+    white-space: nowrap;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+  #bar button:hover { background: #eee; }
+  #bar button.primary {
+    background: #0969da;
+    border-color: #0969da;
+    color: #fff;
+    font-weight: 600;
+  }
+  #bar button.primary:hover { background: #085ec4; }
+  #bar button:disabled { opacity: 0.45; cursor: default; }
+
+  .wrap {
+    max-width: 1080px;
+    margin: 0 auto;
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .card {
+    border: 1px solid #ddd;
+    border-radius: 4px;
+    padding: 10px 12px;
+    background: #fafafa;
+  }
+  .card-title {
+    font-weight: 700;
+    font-size: 12px;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: #555;
+    margin: 0 0 8px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+
+  textarea#urlsInput {
+    width: 100%;
+    min-height: 92px;
+    font: inherit;
+    padding: 8px;
+    border: 1px solid #bbb;
+    border-radius: 3px;
+    background: #fff;
+    color: #111;
+    resize: vertical;
+  }
+
+  .options-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    align-items: center;
+    margin-top: 8px;
+    font-size: 12px;
+  }
+  .options-row label {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .options-row input[type="text"] {
+    font: inherit;
+    padding: 3px 6px;
+    border: 1px solid #bbb;
+    border-radius: 3px;
+    background: #fff;
+    color: #111;
+  }
+  .actions-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 10px;
+    align-items: center;
+  }
+  .actions-row button {
+    font: inherit;
+    padding: 5px 12px;
+    border: 1px solid #bbb;
+    border-radius: 3px;
+    background: #fff;
+    color: #111;
+    cursor: pointer;
+  }
+  .actions-row button:hover { background: #eee; }
+  .actions-row button.primary {
+    background: #238636;
+    border-color: #2ea043;
+    color: #fff;
+    font-weight: 600;
+  }
+  .actions-row button.primary:hover { background: #1f7a30; }
+  .actions-row button:disabled { opacity: 0.45; cursor: default; }
+
+  #status {
+    font-size: 12px;
+    color: #555;
+  }
+
+  /* Preview & Jobs output */
+  pre.tree-box {
+    margin: 0;
+    white-space: pre-wrap;
+    word-break: break-word;
+    font: inherit;
+    font-size: 12px;
+  }
+  .job-item {
+    border: 1px solid #ddd;
+    border-radius: 4px;
+    padding: 8px 10px;
+    margin-bottom: 8px;
+    background: #fff;
+  }
+  .job-item:last-child { margin-bottom: 0; }
+  .job-head {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+    font-weight: 600;
+  }
+  .badge {
+    display: inline-block;
+    padding: 1px 6px;
+    border-radius: 3px;
+    font-size: 11px;
+    text-transform: uppercase;
+  }
+  .badge.queued { background: #eaeef2; color: #57606a; }
+  .badge.running { background: #ddf4ff; color: #0969da; }
+  .badge.completed { background: #dafbe1; color: #1a7f37; }
+  .badge.failed { background: #ffebe9; color: #cf222e; }
+
+  .job-meta {
+    font-size: 12px;
+    color: #555;
+    margin-top: 4px;
+  }
+  .job-links {
+    margin-top: 6px;
+    padding-top: 6px;
+    border-top: 1px dashed #ddd;
+    font-size: 12px;
+  }
+  .job-links a, .link {
+    color: #0969da;
+    text-decoration: none;
+  }
+  .job-links a:hover, .link:hover { text-decoration: underline; }
+  .dim { color: #777; }
+
+  @media (prefers-color-scheme: dark) {
+    body { background: #0d1117; color: #e6edf3; }
+    #bar { background: #161b22; border-color: #30363d; }
+    #bar input, #bar button { background: #0d1117; color: #e6edf3; border-color: #30363d; }
+    #bar button:hover { background: #21262d; }
+    .card { background: #161b22; border-color: #30363d; }
+    .card-title { color: #8b949e; }
+    textarea#urlsInput, .options-row input[type="text"], .actions-row button {
+      background: #0d1117;
+      color: #e6edf3;
+      border-color: #30363d;
+    }
+    .actions-row button:hover { background: #21262d; }
+    .job-item { background: #0d1117; border-color: #30363d; }
+    .job-meta, #status { color: #8b949e; }
+    .job-links { border-color: #30363d; }
+    .job-links a, .link { color: #58a6ff; }
+    .dim { color: #6e7681; }
+    .badge.queued { background: #21262d; color: #8b949e; }
+    .badge.running { background: #1f3349; color: #58a6ff; }
+    .badge.completed { background: #173623; color: #3fb950; }
+    .badge.failed { background: #3d1c1e; color: #f85149; }
+  }
+</style>
+</head>
+<body>
+
+<div id="bar">
+  <span style="font-weight:700;">GitDrive</span>
+  <input id="drivePath" type="text" value="igiteam/github-backups" placeholder="Google Drive subpath" title="Target folder in Google Drive" />
+  <input id="ghTokenInput" type="password" placeholder="GH token (opt)" title="Optional GitHub PAT for private repos or higher rate limit" />
+  <input id="apiKey" type="password" placeholder="API key" title="Colab API Secret Key" />
+  <button id="refreshJobsBtn" title="Refresh active and completed sync jobs">Refresh Jobs</button>
+  <button id="healthBtn" title="Check GitDrive Colab API health">Health</button>
+  <button id="openColabBtn" title="Open Google Colab notebook in a new tab to start the API manually">
+    <span>Colab</span>
+  </button>
+</div>
+
+<div class="wrap">
+  <div class="card">
+    <div class="card-title">
+      <span>1. GitHub Repos / Folders (/tree/) / Files (/blob/)</span>
+      <span id="healthBadge" class="dim">API: idle</span>
+    </div>
+    <textarea id="urlsInput" placeholder="Paste one or more GitHub repos or folders per line (press Enter for each new link), e.g.&#10;https://github.com/igiteam/pczonemagazines/tree/main/PC_Zone_Issue_103__June_2001__flipbook&#10;https://github.com/igiteam/treegit"></textarea>
+
+    <div class="options-row">
+      <label>Extensions:
+        <input id="extInput" type="text" placeholder="html,js,py,json,png" style="width:150px;" />
+      </label>
+      <label>Filename contains:
+        <input id="containsInput" type="text" placeholder="e.g. flipbook or index" style="width:150px;" />
+      </label>
+      <label>
+        <input id="unzipCheck" type="checkbox" />
+        Unzip .zip/.cbz before upload
+      </label>
+      <label>
+        <input id="overwriteCheck" type="checkbox" />
+        Overwrite existing files
+      </label>
+      <label>
+        <input id="publicCheck" type="checkbox" checked />
+        Anyone with link can view
+      </label>
+    </div>
+
+    <div class="actions-row">
+      <button id="previewBtn">Preview Real Files</button>
+      <button id="queueBtn" class="primary">Sync to Google Drive</button>
+      <span id="status"></span>
+    </div>
+  </div>
+
+  <div class="card" id="previewCard" style="display:none;">
+    <div class="card-title">
+      <span id="previewTitle">Preview</span>
+      <button id="closePreviewBtn" style="font:inherit;padding:1px 6px;cursor:pointer;">Hide</button>
+    </div>
+    <pre class="tree-box" id="previewBox"></pre>
+  </div>
+
+  <div class="card">
+    <div class="card-title">
+      <span>2. Sync Jobs (Live Progress)</span>
+      <span id="pollInfo" class="dim">Auto-polling: off</span>
+    </div>
+    <div id="jobsList">
+      <div class="dim">No sync jobs yet. Paste a GitHub repo or folder URL above and click "Sync to Google Drive".</div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  const DEFAULT_API_BASE = "https://gitdrive-api.ofpigi.com";
+  const DEFAULT_API_KEY = "igiteam";
+  const DEFAULT_DRIVE_PATH = "igiteam/github-backups";
+  const STORAGE_KEY = "gitdrive_state_v1";
+  const DEFAULT_COLLAB_URL = "https://colab.research.google.com/drive/1SY6kUWXBzx7y4LK6GTu5bPYItmXXWNv4";
+
+  const drivePathEl = document.getElementById("drivePath");
+  const ghTokenEl = document.getElementById("ghTokenInput");
+  const apiKeyEl = document.getElementById("apiKey");
+  const healthBtn = document.getElementById("healthBtn");
+  const refreshJobsBtn = document.getElementById("refreshJobsBtn");
+  const openColabBtn = document.getElementById("openColabBtn");
+  const healthBadgeEl = document.getElementById("healthBadge");
+  const urlsInputEl = document.getElementById("urlsInput");
+  const extInputEl = document.getElementById("extInput");
+  const containsInputEl = document.getElementById("containsInput");
+  const unzipCheckEl = document.getElementById("unzipCheck");
+  const overwriteCheckEl = document.getElementById("overwriteCheck");
+  const publicCheckEl = document.getElementById("publicCheck");
+  const previewBtn = document.getElementById("previewBtn");
+  const queueBtn = document.getElementById("queueBtn");
+  const statusEl = document.getElementById("status");
+  const previewCardEl = document.getElementById("previewCard");
+  const previewTitleEl = document.getElementById("previewTitle");
+  const previewBoxEl = document.getElementById("previewBox");
+  const closePreviewBtn = document.getElementById("closePreviewBtn");
+  const jobsListEl = document.getElementById("jobsList");
+  const pollInfoEl = document.getElementById("pollInfo");
+
+  let apiBase = DEFAULT_API_BASE;
+  let pollTimer = null;
+
+  function setStatus(msg) {
+    statusEl.textContent = msg || "";
+  }
+
+  function parseUrlLines(rawText) {
+    return String(rawText || urlsInputEl.value || "")
+      .split(/\r?\n/)
+      .map(function (s) { return s.trim(); })
+      .filter(Boolean);
+  }
+
+  function saveState() {
+    try {
+      const state = {
+        drivePath: drivePathEl.value,
+        apiKey: apiKeyEl.value,
+        ghToken: ghTokenEl.value,
+        urls: urlsInputEl.value,
+        ext: extInputEl.value,
+        contains: containsInputEl.value,
+        unzip: unzipCheckEl.checked,
+        overwrite: overwriteCheckEl.checked,
+        isPublic: publicCheckEl.checked
+      };
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      localStorage.setItem("gitdrive_key", apiKeyEl.value.trim() || DEFAULT_API_KEY);
+    } catch (e) {}
+  }
+
+  function syncUrlParams() {
+    try {
+      const u = new URL(location.href);
+      const currentKey = apiKeyEl.value.trim();
+      const urlList = parseUrlLines(urlsInputEl.value);
+      const currentPath = drivePathEl.value.trim();
+
+      if (currentKey && currentKey !== DEFAULT_API_KEY) {
+        u.searchParams.set("api_key", currentKey);
+      } else {
+        u.searchParams.delete("api_key");
+      }
+
+      u.searchParams.delete("url");
+      urlList.forEach(function (line) {
+        u.searchParams.append("url", line);
+      });
+
+      if (currentPath && currentPath !== DEFAULT_DRIVE_PATH) {
+        u.searchParams.set("path", currentPath);
+      } else {
+        u.searchParams.delete("path");
+      }
+
+      history.replaceState(null, "", u.toString());
+    } catch (e) {}
+  }
+
+  function loadInitialState() {
+    let saved = {};
+    try {
+      saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
+    } catch (e) {}
+
+    const params = new URLSearchParams(location.search);
+    if (params.get("api")) {
+      apiBase = params.get("api").trim().replace(/\/+$/, "");
+    }
+
+    const urlKey = params.get("api_key") || params.get("key");
+    apiKeyEl.value = urlKey || saved.apiKey || localStorage.getItem("gitdrive_key") || DEFAULT_API_KEY;
+    ghTokenEl.value = params.get("gh_token") || saved.ghToken || "";
+
+    drivePathEl.value = params.get("path") || saved.drivePath || DEFAULT_DRIVE_PATH;
+
+    const paramUrls = params.getAll("url").filter(Boolean);
+    if (paramUrls.length) {
+      urlsInputEl.value = paramUrls.join("\n");
+    } else {
+      urlsInputEl.value = saved.urls || "";
+    }
+
+    extInputEl.value = params.get("ext") || saved.ext || "";
+    containsInputEl.value = params.get("contains") || saved.contains || "";
+
+    if (typeof saved.unzip === "boolean") unzipCheckEl.checked = saved.unzip;
+    if (typeof saved.overwrite === "boolean") overwriteCheckEl.checked = saved.overwrite;
+    if (typeof saved.isPublic === "boolean") publicCheckEl.checked = saved.isPublic;
+
+    saveState();
+  }
+
+  function getKey() {
+    const k = apiKeyEl.value.trim() || DEFAULT_API_KEY;
+    saveState();
+    return k;
+  }
+
+  function formatBytes(bytes) {
+    if (!bytes || bytes <= 0) return "0 B";
+    const units = ["B", "KB", "MB", "GB", "TB"];
+    let val = bytes;
+    let i = 0;
+    while (val >= 1024 && i < units.length - 1) {
+      val /= 1024;
+      i++;
+    }
+    return (i === 0 ? val : val.toFixed(1)) + " " + units[i];
+  }
+
+  function escapeHtml(s) {
+    return String(s)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  async function apiFetch(path, options) {
+    const opts = options || {};
+    opts.headers = Object.assign({}, opts.headers || {}, {
+      "x-api-key": getKey()
+    });
+    const res = await fetch(apiBase + path, opts);
+    const data = await res.json().catch(function () { return {}; });
+    if (!res.ok) {
+      throw new Error(data.detail || ("HTTP " + res.status));
+    }
+    return data;
+  }
+
+  async function checkHealth() {
+    healthBadgeEl.textContent = "API: checking…";
+    try {
+      const data = await apiFetch("/health");
+      healthBadgeEl.textContent = "API: healthy (port " + data.port + ", git=" + (data.git_installed ? "yes" : "no") + ")";
+    } catch (err) {
+      healthBadgeEl.textContent = "API: offline (" + (err.message || err) + ")";
+    }
+  }
+
+  async function previewUrls() {
+    const urls = parseUrlLines();
+    if (!urls.length) {
+      setStatus("Paste at least one GitHub repo or folder URL first.");
+      return;
+    }
+
+    previewBtn.disabled = true;
+    setStatus("Inspecting GitHub tree for " + urls.length + " target(s)…");
+    previewCardEl.style.display = "block";
+    previewBoxEl.textContent = "Loading…";
+
+    try {
+      const lines = [];
+      let grandFiles = 0;
+      let grandBytes = 0;
+      const ghTok = ghTokenEl.value.trim();
+
+      for (let i = 0; i < urls.length; i++) {
+        const q = "/api/preview?url=" + encodeURIComponent(urls[i]) +
+                  "&extensions=" + encodeURIComponent(extInputEl.value.trim()) +
+                  "&filename_contains=" + encodeURIComponent(containsInputEl.value.trim()) +
+                  "&gh_token=" + encodeURIComponent(ghTok);
+        const data = await apiFetch(q);
+        grandFiles += data.file_count;
+        grandBytes += data.total_bytes;
+
+        const scopeInfo = data.subpath ? (data.owner + "/" + data.repo + "@" + data.branch + ":" + data.subpath) : (data.owner + "/" + data.repo + "@" + data.branch);
+        lines.push(data.target_folder + "/ (" + scopeInfo + " — " + data.file_count + " files, " + formatBytes(data.total_bytes) + ")");
+        data.files.forEach(function (f, idx) {
+          const branch = idx === data.files.length - 1 ? "└─ " : "├─ ";
+          lines.push("  " + branch + f.name + " (" + formatBytes(f.size) + ")");
+        });
+        lines.push("");
+      }
+
+      previewTitleEl.textContent = "Preview: " + grandFiles + " files (" + formatBytes(grandBytes) + ")";
+      previewBoxEl.textContent = lines.join("\n").trim() || "No matching files found.";
+      setStatus("Preview ready for " + urls.length + " target(s).");
+    } catch (err) {
+      previewBoxEl.textContent = "Error: " + (err.message || err);
+      setStatus("Preview failed.");
+    } finally {
+      previewBtn.disabled = false;
+    }
+  }
+
+  async function startJob() {
+    const urls = parseUrlLines();
+    if (!urls.length) {
+      setStatus("Paste at least one GitHub repo or folder URL first.");
+      return;
+    }
+
+    queueBtn.disabled = true;
+    setStatus("Submitting " + urls.length + " GitHub target(s) to Colab backend…");
+
+    try {
+      const payload = {
+        urls: urls,
+        drive_subpath: drivePathEl.value.trim() || DEFAULT_DRIVE_PATH,
+        extensions: extInputEl.value.trim(),
+        filename_contains: containsInputEl.value.trim(),
+        unzip_archives: unzipCheckEl.checked,
+        overwrite_existing: overwriteCheckEl.checked,
+        set_public_share: publicCheckEl.checked,
+        gh_token: ghTokenEl.value.trim(),
+        delay_seconds: 0.1
+      };
+
+      const job = await apiFetch("/api/jobs", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+
+      setStatus("Queued sync job #" + job.job_id + " (" + urls.length + " target(s)).");
+      await loadJobs();
+      ensurePolling();
+    } catch (err) {
+      setStatus("Failed to queue sync job: " + (err.message || err));
+    } finally {
+      queueBtn.disabled = false;
+    }
+  }
+
+  function renderJobs(jobs) {
+    if (!jobs || !jobs.length) {
+      jobsListEl.innerHTML = '<div class="dim">No sync jobs yet. Paste a GitHub repo or folder URL above and click "Sync to Google Drive".</div>';
+      return false;
+    }
+
+    let hasActive = false;
+    const html = jobs.map(function (job) {
+      if (job.status === "queued" || job.status === "running") {
+        hasActive = true;
+      }
+
+      const batchInfo = job.total_batches
+        ? "Batch " + job.current_batch + "/" + job.total_batches
+        : "";
+      const fileInfo = job.total_files
+        ? " • File " + job.file_index + "/" + job.total_files + ": " + escapeHtml(job.current_file || "")
+        : "";
+
+      let linksHtml = "";
+      if (job.completed_folders && job.completed_folders.length) {
+        const items = job.completed_folders.map(function (cf) {
+          if (cf.drive_link) {
+            return '• <a href="' + escapeHtml(cf.drive_link) + '" target="_blank" rel="noopener noreferrer">' +
+                   escapeHtml(cf.folder) + '/</a> (' + cf.saved_files + ' files)';
+          }
+          return '• ' + escapeHtml(cf.folder) + ' <span class="dim">(' + escapeHtml(cf.note || "0 files") + ')</span>';
+        });
+        linksHtml = '<div class="job-links">' + items.join("<br>") + "</div>";
+      }
+
+      const errHtml = job.error
+        ? '<div class="job-meta" style="color:#cf222e;">Error: ' + escapeHtml(job.error) + "</div>"
+        : "";
+
+      return (
+        '<div class="job-item">' +
+          '<div class="job-head">' +
+            '<span>Job #' + escapeHtml(job.job_id) + ' — <span class="dim">' + escapeHtml(job.drive_subpath) + '</span></span>' +
+            '<span class="badge ' + escapeHtml(job.status) + '">' + escapeHtml(job.status) + '</span>' +
+          '</div>' +
+          '<div class="job-meta">' +
+            escapeHtml(batchInfo) + fileInfo + '<br>' +
+            'Status: <strong>' + escapeHtml(job.step || "") + '</strong> • Saved: ' + (job.saved_files || 0) + ' file(s)' +
+          '</div>' +
+          errHtml +
+          linksHtml +
+        '</div>'
+      );
+    }).join("");
+
+    jobsListEl.innerHTML = html;
+    return hasActive;
+  }
+
+  async function loadJobs() {
+    try {
+      const data = await apiFetch("/api/jobs");
+      const hasActive = renderJobs(data.jobs || []);
+      if (!hasActive && pollTimer) {
+        clearInterval(pollTimer);
+        pollTimer = null;
+        pollInfoEl.textContent = "Auto-polling: off";
+      }
+      return hasActive;
+    } catch (err) {
+      pollInfoEl.textContent = "Jobs error: " + (err.message || err);
+      return false;
+    }
+  }
+
+  function ensurePolling() {
+    if (pollTimer) return;
+    pollInfoEl.textContent = "Auto-polling: every 3s";
+    pollTimer = setInterval(loadJobs, 3000);
+  }
+
+  urlsInputEl.addEventListener("keydown", function (e) {
+    if (e.key === "Enter") {
+      setTimeout(function () {
+        const count = parseUrlLines().length;
+        setStatus(count ? count + " target(s) queued in box." : "");
+        saveState();
+        syncUrlParams();
+      }, 0);
+    }
+  });
+
+  [drivePathEl, ghTokenEl, apiKeyEl, urlsInputEl, extInputEl, containsInputEl].forEach(function (el) {
+    el.addEventListener("input", function () {
+      saveState();
+      syncUrlParams();
+    });
+  });
+
+  [unzipCheckEl, overwriteCheckEl, publicCheckEl].forEach(function (el) {
+    el.addEventListener("change", saveState);
+  });
+
+  healthBtn.addEventListener("click", checkHealth);
+  refreshJobsBtn.addEventListener("click", loadJobs);
+  openColabBtn.addEventListener("click", function () {
+    window.open(DEFAULT_COLLAB_URL, "_blank", "noopener,noreferrer");
+  });
+  previewBtn.addEventListener("click", previewUrls);
+  queueBtn.addEventListener("click", startJob);
+  closePreviewBtn.addEventListener("click", function () {
+    previewCardEl.style.display = "none";
+  });
+
+  loadInitialState();
+  checkHealth();
+  loadJobs().then(function (hasActive) {
+    if (hasActive) ensurePolling();
+  });
+})();
+</script>
+</body>
+</html>
